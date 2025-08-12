@@ -1,0 +1,4 @@
+# Code Owners for this file
+.gitlab/CODEOWNERS @ho.lum @deniss.bohanovs
+# Code Owners for templates folder
+templates/ @ho.lum @deniss.bohanovs

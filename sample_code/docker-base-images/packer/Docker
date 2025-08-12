@@ -1,0 +1,38 @@
+#-----------------------------------------------------------------------------------
+# checkov:skip=CKV_DOCKER_3: use user in packer image
+# checkov:skip=CKV_DOCKER_2: multistage build
+# Builder Image
+#-----------------------------------------------------------------------------------
+FROM public.ecr.aws/hashicorp/packer:1.8.0 as builder
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+RUN apk add --no-cache \
+	make \
+	ansible \
+	&& mv /usr/lib/python3.9/site-packages/ansible_collections /opt/
+
+#-----------------------------------------------------------------------------------
+# Packer image with ansible installed
+#-----------------------------------------------------------------------------------
+FROM public.ecr.aws/hashicorp/packer:1.8.0 as production
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
+RUN adduser -D packer \
+	&& apk add --no-cache \
+	git \
+	make \
+	python3 \
+	sudo \
+	&& sed -i '/^root ALL=(ALL) ALL/a packer ALL=(ALL) NOPASSWD: ALL' /etc/sudoers \
+	&& find /usr/lib/ -name '__pycache__' -print0 | xargs --no-run-if-empty -0 -n1 rm -rf \
+	&& find /usr/lib/ -name '*.pyc' -print0 | xargs --no-run-if-empty -0 -n1 rm -rf
+
+COPY --from=builder /usr/lib/python3.9/site-packages/ /usr/lib/python3.9/site-packages/
+COPY --from=builder /opt/ansible_collections/ansible /usr/lib/python3.9/site-packages/ansible_collections/ansible
+COPY --from=builder /opt/ansible_collections/community /usr/lib/python3.9/site-packages/ansible_collections/community
+COPY --from=builder /usr/bin/ansible* /usr/bin/
+
+# Pre-compile Python for better performance
+RUN python3 -m compileall /usr/lib/python3.9
+
+USER packer
